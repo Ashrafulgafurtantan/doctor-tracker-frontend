@@ -1489,6 +1489,10 @@ Decisions marked **Accepted (developer)** came from the developer. Decisions mar
 | ADR-018 | Access tokens: **HS256 JWT via `jose`**, claims `sub` (admin id), `typ: access`, `iss`, `aud`, `iat`, `exp`; 15 min. `requireAuth` does not query the DB | One API both signs and verifies, so a shared secret is enough; `jose` has no dependencies and checks alg/iss/aud/exp | RS256 key pair (needed only if other services verify tokens); `jsonwebtoken` | A token stays valid until expiry after logout or admin deletion (max 15 min); `/me` and future writes load the admin | Accepted |
 | ADR-019 | Refresh tokens: 256-bit opaque, SHA-256 hash in `auth_sessions`, HttpOnly cookie `dt_refresh` on path `/api/v1/auth`, rotation by conditional update, reuse revokes the family. **CSRF**: required `X-CSRF-Protection: 1` header + Origin check on cookie endpoints | Implements §21. A custom header cannot be sent cross-site without passing the CORS preflight, which only allows FRONTEND_ORIGIN | Double-submit CSRF token; SameSite alone (not enough if SameSite=none is needed on AWS) | Two tabs refreshing with the same token at the same moment: one loses and the family is revoked (logout). The frontend must single-flight refreshes (P8.4) | Accepted |
 | ADR-020 | **Hand-written OpenAPI 3.1** document in `src/docs/openapi.ts`, served by `swagger-ui-express` at `/api-docs`; a test fails when a mounted route is missing from or extra in the spec | Readable, reviewable contract with no extra schema DSL; the drift test keeps it honest | Generate from zod (`zod-to-openapi`) | Each new module adds its paths and extends the drift test | Accepted |
+| ADR-021 | **Word-prefix search** on a stored `search_terms` array (lowercased words of name, specialization, hospital, email + phone digits) with a multikey index; each query word becomes an anchored regex `/^word/`, all must match | An anchored regex is an index range scan; `/word/i` (substring) scans every document; `$text` has no partial words; Atlas Search cannot run in local tests | `$regex` substring; `$text` index; Atlas Search | "card" finds "Cardiology", "rdio" does not. Punctuation-only input matches nothing. Terms rebuilt on every `save()`; services must update searchable fields through `save()` | Accepted |
+| ADR-022 | **Offset pagination** (`page`, `limit` ≤ 100) with `countDocuments` run in parallel; `_id` tie-breaker in every sort | Admin lists need "page X of Y" and jump-to-page; data volumes are small | Keyset (cursor) pagination: no total pages, no random access | Deep pages cost `skip`; switch to keyset if a list ever grows to very large sizes | Accepted |
+| ADR-023 | Date filters: `start_date` / `end_date` accept `YYYY-MM-DD` (UTC day, end inclusive) or an ISO date-time with offset (end exclusive); applied to `create_time` | The frontend sends the admin's local-midnight boundaries as date-times, so timezones are handled without a server-side tz setting | Server-side timezone parameter | One rule for every list endpoint (doctors, patients) | Accepted |
+| ADR-024 | Doctor responses include `patient_count`, computed for a whole page with **one** aggregation on `patients` (`$in` + `$unwind` + `$group`) | Lists and detail need the count (also shown in the delete dialog); one query per page avoids N+1 | Stored counter on the doctor (must be kept in sync on every assign/unassign/delete) | Always correct; cost is one indexed aggregation per request | Accepted |
 
 ### 22.2 Patient model (accepted 2026-11-29)
 
@@ -1596,7 +1600,7 @@ frontend/
 | backend/src/lib/object-id.ts | Strict 24-hex id schema for params/bodies | `objectIdSchema` | tests/errors-and-validation.test.ts | No |
 | backend/src/db/audit-plugin.ts | Audit columns + soft delete for every schema; `id` in JSON | `auditPlugin`, `notDeleted`, `auditOnCreate`, `auditOnUpdate`, `softDeleteUpdate`, `AuditFields` | tests/audit-plugin.test.ts | No |
 | backend/src/modules/admins/admin.model.ts | `admins` collection; `password_hash` select:false and hidden from JSON | `AdminModel`, `Admin` | tests/models.test.ts | No |
-| backend/src/modules/doctors/doctor.model.ts | `doctors` collection; indexes `active_recent`, `email_unique_active` | `DoctorModel`, `Doctor` | tests/models.test.ts | No |
+| backend/src/modules/doctors/doctor.model.ts | `doctors` collection; `search_terms` rebuilt on validate; indexes `active_recent`, `active_specialization_recent`, `active_hospital_recent`, `active_name`, `search_terms_active`, `email_unique_active` | `DoctorModel`, `Doctor` | tests/models.test.ts | No |
 | backend/src/modules/patients/patient.model.ts | `patients` collection; `doctor_ids` many-to-many; indexes `active_recent`, `doctor_active_recent` | `PatientModel`, `Patient` | tests/models.test.ts | No |
 | backend/src/modules/patients/patient.constants.ts | Allowed `condition` and `gender` values | `PATIENT_CONDITIONS`, `GENDERS` | tests/models.test.ts | No |
 | backend/tests/helpers/memory-db.ts | One in-memory mongod per test file; empties collections after each test | `useMemoryDatabase()` | — | No |
@@ -1612,6 +1616,15 @@ frontend/
 | backend/src/docs/openapi.ts | OpenAPI 3.1 document | `openApiDocument` | tests/openapi.test.ts | No |
 | backend/src/modules/admins/admin.seed.ts, src/scripts/seed-admin.ts | Idempotent admin bootstrap (`npm run seed:admin`, `--reset-password`) | `seedAdmin`, `seedAdminSchema` | tests/auth.test.ts | No |
 | backend/tests/helpers/test-env.ts | Real `loadEnv()` with test values | `testEnv`, `TEST_JWT_SECRET` | — | No |
+| backend/src/modules/doctors/doctor.routes.ts | `/api/v1/doctors` endpoints: list, filter-options, create, get, patch, delete | `createDoctorRouter` | tests/doctors.test.ts | No |
+| backend/src/modules/doctors/doctor.service.ts | Doctor business rules: search/filter/sort/paginate, patient counts, update via save(), ADR-008 delete check, duplicate email → 409 | `doctorService`, `DoctorResponse` | tests/doctors.test.ts | No |
+| backend/src/modules/doctors/doctor.schemas.ts | Zod schemas for body, query (sort allowlist), params | `createDoctorSchema`, `updateDoctorSchema`, `listDoctorsQuerySchema`, `doctorIdParamsSchema`, `phoneSchema`, `emailSchema` | tests/doctors.test.ts | No |
+| backend/src/modules/doctors/doctor.openapi.ts | Doctor paths and schemas for the OpenAPI document | `doctorPaths`, `doctorSchemas` | tests/openapi.test.ts | No |
+| backend/src/lib/search.ts | search_terms builder and prefix-search filter (ADR-021) | `buildSearchTerms`, `searchTermsFilter`, `escapeRegex` | tests/doctors.test.ts | No |
+| backend/src/lib/pagination.ts | Shared page/limit schema and meta | `paginationQuery`, `pageMeta`, `skipFor` | tests/doctors.test.ts | No |
+| backend/src/lib/date-range.ts | Shared start/end date schema and filter (ADR-023) | `dateRangeQuery`, `dateRangeFilter`, `dateRangeIsOrdered` | tests/doctors.test.ts | No |
+| backend/src/docs/openapi-helpers.ts | Builders for OpenAPI fragments (responses, params, audit fields) | `jsonResponse`, `errorResponse`, `paginationParams`, ... | tests/openapi.test.ts | No |
+| backend/tests/helpers/auth.ts | Seeds the test admin and returns an Authorization header | `loginAsAdmin` | — | No |
 | frontend/AGENTS.md | Generated by Next.js 16 and re-added by `next dev`: tells AI tools to read the bundled Next docs first | — | — | No |
 
 ## 25. Handoff — 2026-11-29 (morning, superseded by §26)
@@ -1668,7 +1681,7 @@ Phase 2 — Backend foundation and database: P2.1–P2.13 done. **Remaining: P2.
 ### Next exact task
 - P3.1 (§21 gate): explain the login / refresh / logout lifecycle, token claims, the `auth_sessions` model, and the exact files and dependencies (password hashing library, JWT library, cookie parser, rate limiter), then get approval before writing auth code. P2.14 Swagger can be done just before or alongside the first real endpoints.
 
-## 27. Handoff — 2026-11-29 (Phase 3 auth + Swagger)
+## 27. Handoff — 2026-11-29 (Phase 3 auth + Swagger, superseded by §28)
 
 ### Current phase
 Phase 3 — Authentication: **P3.1–P3.11 done.** Phase 2: **P2.14 (Swagger) done, P2.15 done** (admin + auth_sessions verified on Atlas). Next: Phase 4 — Doctor management API.
@@ -1697,3 +1710,28 @@ On 2026-11-29 the developer explicitly waived the §21 "explain before implement
 
 ### Next exact task
 - P4.1–P4.13: doctors module (create / list with search, filters, pagination and sort allowlist / detail / update / soft delete with the ADR-008 active-patient check), with explain()-based indexes, tests and OpenAPI paths.
+
+## 28. Handoff — 2026-11-29 (Phase 4 doctors API)
+
+### Current phase
+Phase 4 — Doctor management API: **P4.1–P4.13 done.** Next: Phase 5 — Patient management API.
+
+### Completed this session
+- [x] `GET /api/v1/doctors`: page/limit (≤100), word-prefix search, specialization + hospital filters, created-date range, sort allowlist (`create_time`, `name`), `patient_count` per row, `meta { page, limit, total, total_pages }`.
+- [x] `GET /api/v1/doctors/filter-options`: distinct specializations/hospitals for the filter dropdowns.
+- [x] `POST`, `GET /:doctorId`, `PATCH /:doctorId` (doctor edit, ADR-009), `DELETE /:doctorId` (soft delete; 409 while active patients remain, ADR-008).
+- [x] All doctor endpoints require the access token. Swagger documents all 12 operations; the drift test covers the doctors router.
+- [x] Decisions ADR-021 … ADR-024. API meta uses snake_case `total_pages` (ADR-007).
+
+### Verification (observed 2026-11-29)
+- `npm test` 91/91 passed (8 files); typecheck, lint, format check clean.
+- Query plans (winning plan, `explain`): default list → `active_recent`, specialization → `active_specialization_recent`, hospital → `active_hospital_recent`, name sort → `active_name`, all with no in-memory SORT; a selective search → `search_terms_active`. For broad searches MongoDB may prefer walking `active_recent` with the page limit, which is cheaper.
+- Live on Atlas: create 201 ×2, search "smoke card" → 1 match, hospital filter + name sort, filter-options, PATCH 200, duplicate email 409, DELETE 200 ×2, deleted doctors hidden. Indexes confirmed on Atlas for admins, auth_sessions, doctors. The two "Smoke Test" doctors remain as soft-deleted rows.
+- Swagger UI lists all 12 operations with no spec errors.
+
+### Known limitations
+- Search matches word prefixes, not substrings in the middle of a word (ADR-021).
+- A patient could be assigned to a doctor between the delete check and the soft delete (tiny window); Phase 5 rejects assigning to deleted doctors, and the dashboard/patient lists ignore deleted doctors.
+
+### Next exact task
+- P5.1–P5.14: patients module — `POST /doctors/:doctorId/patients` (create under a doctor), `GET /doctors/:doctorId/patients`, assign/unassign an existing patient to a doctor, `GET /patients` (search, condition, doctor, date filters), `GET/PATCH/DELETE /patients/:patientId`, explain-based indexes, tests, OpenAPI.
