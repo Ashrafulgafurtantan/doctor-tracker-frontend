@@ -1485,6 +1485,10 @@ Decisions marked **Accepted (developer)** came from the developer. Decisions mar
 | ADR-014 | Doctor and admin **email unique among active rows** (unique index with `partialFilterExpression: { is_deleted: false }`) | Duplicate doctors are almost always data-entry mistakes; a plain unique index would block an email forever after soft delete | No uniqueness; plain unique index | Duplicate create returns 409 with a generic message (the email is never echoed) | Accepted (follows ADR-005; flag if doctors may share an email) |
 | ADR-015 | Soft-delete filtering is **explicit**: services spread `notDeleted` into every filter and `$match`; no query hook | Mongoose query hooks do not run for `aggregate()`, so a hidden filter would leave dashboard aggregations unprotected while looking safe | `pre('find')` auto-filter | One visible rule to review in every service; covered by tests on find, count and aggregate | Accepted |
 | ADR-016 | `validate()` middleware stores parsed body/query/params in `res.locals.validated` | Express 5 makes `req.query` a read-only getter, so parsed values cannot be written back | Parse inside each controller | Controllers read typed, coerced values from one place | Accepted |
+| ADR-017 | Passwords hashed with **argon2id** (`argon2` package, library defaults) | Current OWASP recommendation; memory-hard against GPU cracking; prebuilt binaries for Windows/Linux | bcrypt (72-byte input limit, not memory-hard) | Native module; unknown-email logins verify a dummy hash so timing does not reveal valid emails | Accepted |
+| ADR-018 | Access tokens: **HS256 JWT via `jose`**, claims `sub` (admin id), `typ: access`, `iss`, `aud`, `iat`, `exp`; 15 min. `requireAuth` does not query the DB | One API both signs and verifies, so a shared secret is enough; `jose` has no dependencies and checks alg/iss/aud/exp | RS256 key pair (needed only if other services verify tokens); `jsonwebtoken` | A token stays valid until expiry after logout or admin deletion (max 15 min); `/me` and future writes load the admin | Accepted |
+| ADR-019 | Refresh tokens: 256-bit opaque, SHA-256 hash in `auth_sessions`, HttpOnly cookie `dt_refresh` on path `/api/v1/auth`, rotation by conditional update, reuse revokes the family. **CSRF**: required `X-CSRF-Protection: 1` header + Origin check on cookie endpoints | Implements §21. A custom header cannot be sent cross-site without passing the CORS preflight, which only allows FRONTEND_ORIGIN | Double-submit CSRF token; SameSite alone (not enough if SameSite=none is needed on AWS) | Two tabs refreshing with the same token at the same moment: one loses and the family is revoked (logout). The frontend must single-flight refreshes (P8.4) | Accepted |
+| ADR-020 | **Hand-written OpenAPI 3.1** document in `src/docs/openapi.ts`, served by `swagger-ui-express` at `/api-docs`; a test fails when a mounted route is missing from or extra in the spec | Readable, reviewable contract with no extra schema DSL; the drift test keeps it honest | Generate from zod (`zod-to-openapi`) | Each new module adds its paths and extends the drift test | Accepted |
 
 ### 22.2 Patient model (accepted 2026-11-29)
 
@@ -1596,6 +1600,18 @@ frontend/
 | backend/src/modules/patients/patient.model.ts | `patients` collection; `doctor_ids` many-to-many; indexes `active_recent`, `doctor_active_recent` | `PatientModel`, `Patient` | tests/models.test.ts | No |
 | backend/src/modules/patients/patient.constants.ts | Allowed `condition` and `gender` values | `PATIENT_CONDITIONS`, `GENDERS` | tests/models.test.ts | No |
 | backend/tests/helpers/memory-db.ts | One in-memory mongod per test file; empties collections after each test | `useMemoryDatabase()` | — | No |
+| backend/src/modules/auth/auth.routes.ts | Auth endpoints: login (rate limited), refresh, logout, logout-all, me; refresh cookie options | `createAuthRouter`, `REFRESH_COOKIE` | tests/auth.test.ts | No |
+| backend/src/modules/auth/auth.service.ts | Login, rotation with reuse detection, logout, logout-all, current admin | `createAuthService`, `AuthService`, `IssuedTokens` | tests/auth.test.ts | No |
+| backend/src/modules/auth/auth-session.model.ts | `auth_sessions` collection (refresh-token families); indexes `token_hash_unique`, `admin_family` | `AuthSessionModel`, `AuthSession` | tests/auth.test.ts | No |
+| backend/src/modules/auth/tokens.ts | Sign/verify access JWT; generate and hash refresh tokens | `signAccessToken`, `verifyAccessToken`, `generateRefreshToken`, `hashRefreshToken` | tests/auth.test.ts | No |
+| backend/src/modules/auth/password.ts | argon2id hash/verify; dummy verify for unknown emails | `hashPassword`, `verifyPassword`, `burnPasswordCheck` | tests/auth.test.ts | No |
+| backend/src/modules/auth/auth.schemas.ts | Login body schema (email trimmed + lowercased) | `loginBodySchema` | tests/auth.test.ts | No |
+| backend/src/middleware/require-auth.ts | Bearer access-token check, sets `res.locals.auth.adminId` | `requireAuth` | tests/auth.test.ts | No |
+| backend/src/middleware/csrf-guard.ts | CSRF header + Origin check for cookie endpoints | `csrfGuard`, `CSRF_HEADER` | tests/auth.test.ts | No |
+| backend/src/lib/http.ts | §6.6 success response helper | `sendSuccess`, `PageMeta` | via route tests | No |
+| backend/src/docs/openapi.ts | OpenAPI 3.1 document | `openApiDocument` | tests/openapi.test.ts | No |
+| backend/src/modules/admins/admin.seed.ts, src/scripts/seed-admin.ts | Idempotent admin bootstrap (`npm run seed:admin`, `--reset-password`) | `seedAdmin`, `seedAdminSchema` | tests/auth.test.ts | No |
+| backend/tests/helpers/test-env.ts | Real `loadEnv()` with test values | `testEnv`, `TEST_JWT_SECRET` | — | No |
 | frontend/AGENTS.md | Generated by Next.js 16 and re-added by `next dev`: tells AI tools to read the bundled Next docs first | — | — | No |
 
 ## 25. Handoff — 2026-11-29 (morning, superseded by §26)
@@ -1624,7 +1640,7 @@ Phase 1 — Repository and development foundation: done. Phase 2 started with P2
 ### Next exact task
 - P3.1 (per §21): explain the login / refresh / logout lifecycle, final token claims, the `auth_sessions` model and the exact files and dependencies, and get approval before writing auth code. Phase 2 models (audit plugin P2.5–P2.8) can run first if the developer prefers.
 
-## 26. Handoff — 2026-11-29 (Phase 2 models)
+## 26. Handoff — 2026-11-29 (Phase 2 models, superseded by §27)
 
 ### Current phase
 Phase 2 — Backend foundation and database: P2.1–P2.13 done. **Remaining: P2.14 (Swagger/OpenAPI setup) and P2.15 (check the models against Atlas).**
@@ -1651,3 +1667,33 @@ Phase 2 — Backend foundation and database: P2.1–P2.13 done. **Remaining: P2.
 
 ### Next exact task
 - P3.1 (§21 gate): explain the login / refresh / logout lifecycle, token claims, the `auth_sessions` model, and the exact files and dependencies (password hashing library, JWT library, cookie parser, rate limiter), then get approval before writing auth code. P2.14 Swagger can be done just before or alongside the first real endpoints.
+
+## 27. Handoff — 2026-11-29 (Phase 3 auth + Swagger)
+
+### Current phase
+Phase 3 — Authentication: **P3.1–P3.11 done.** Phase 2: **P2.14 (Swagger) done, P2.15 done** (admin + auth_sessions verified on Atlas). Next: Phase 4 — Doctor management API.
+
+### Process note
+On 2026-11-29 the developer explicitly waived the §21 "explain before implementing" step for auth ("No need explanation, start the code"). The design follows §21 exactly; the decisions are recorded as ADR-017 … ADR-020.
+
+### Completed this session
+- [x] Doctor email uniqueness (ADR-014) and `res.locals.validated` (ADR-016) confirmed by the developer.
+- [x] Auth: login (argon2id, rate limited, same 401 for unknown email / wrong password), JWT access token, rotating refresh token with reuse detection, logout, logout-all, `/me`, CSRF guard, `auth_sessions` model.
+- [x] Admin bootstrap: `npm run seed:admin`; the admin `admin@doctortracker.test` exists on Atlas. Its password is only in `backend/.env` (`ADMIN_SEED_PASSWORD`).
+- [x] Swagger UI at `/api-docs`, spec at `/api-docs/openapi.json`, plus a drift test that compares mounted routes to documented ones.
+
+### Verification (observed 2026-11-29)
+- `npm test` 64/64 passed (7 files); lint, typecheck, format check and build are clean.
+- Live against Atlas: login 200 + cookie, `/me` 200, refresh 200 (rotated), replaying the old token 401, the new token after the replay 401 (family revoked), wrong password 401.
+- Swagger UI renders in the browser with no console errors.
+
+### Known limitations (documented, accepted for this scope)
+- After logout an access token stays valid until it expires (max 15 min). This is the JWT trade-off in ADR-018.
+- Two browser tabs refreshing at the same instant can revoke the session; the frontend must coordinate refreshes (single-flight; cross-tab later if needed).
+- `auth_sessions` rows are never purged (soft-delete rule); add an archive job if volume ever matters.
+
+### Repository state
+- backend and frontend `main`, local only; no GitHub remote.
+
+### Next exact task
+- P4.1–P4.13: doctors module (create / list with search, filters, pagination and sort allowlist / detail / update / soft delete with the ADR-008 active-patient check), with explain()-based indexes, tests and OpenAPI paths.
