@@ -1482,6 +1482,9 @@ Decisions marked **Accepted (developer)** came from the developer. Decisions mar
 | ADR-011 | Frontend: **Next.js 16 App Router, TypeScript, Tailwind CSS**; TanStack Query for server state, React Hook Form + Zod for forms, Recharts for charts (each added in the phase that needs it) | Prescribed stack + §3.3 candidates | Redux (most state here is server state, which TanStack Query caches) | — | Accepted |
 | ADR-012 | Local backend port **4000** (frontend 3000) | Port 5000 is used by another local stack on the developer machine | 5000 | `.env.example` and the frontend API URL use 4000 | Accepted |
 | ADR-013 | Database: **MongoDB Atlas** (cluster `careguide`), database `doctor_tracker`; the URI lives only in `backend/.env` (gitignored) | Developer supplied an Atlas cluster | Local MongoDB in Docker | Developer rotates the password before going live; automated tests use an in-memory MongoDB, never Atlas | Accepted (developer) |
+| ADR-014 | Doctor and admin **email unique among active rows** (unique index with `partialFilterExpression: { is_deleted: false }`) | Duplicate doctors are almost always data-entry mistakes; a plain unique index would block an email forever after soft delete | No uniqueness; plain unique index | Duplicate create returns 409 with a generic message (the email is never echoed) | Accepted (follows ADR-005; flag if doctors may share an email) |
+| ADR-015 | Soft-delete filtering is **explicit**: services spread `notDeleted` into every filter and `$match`; no query hook | Mongoose query hooks do not run for `aggregate()`, so a hidden filter would leave dashboard aggregations unprotected while looking safe | `pre('find')` auto-filter | One visible rule to review in every service; covered by tests on find, count and aggregate | Accepted |
+| ADR-016 | `validate()` middleware stores parsed body/query/params in `res.locals.validated` | Express 5 makes `req.query` a read-only getter, so parsed values cannot be written back | Parse inside each controller | Controllers read typed, coerced values from one place | Accepted |
 
 ### 22.2 Patient model (accepted 2026-11-29)
 
@@ -1570,7 +1573,7 @@ frontend/
 - **Patients of a doctor:** `/doctors/[id]` -> `useQuery(['patients', {doctor_id, page, search}])` -> `GET /api/v1/doctors/:id/patients?page=1` -> service runs one `find({doctor_ids: id, is_deleted: false, ...filters}).sort({create_time: -1}).skip().limit()` plus `countDocuments` -> `{data, meta}`.
 - **Dashboard:** `GET /api/v1/dashboard/summary` (counts + patients per doctor) and `GET /api/v1/dashboard/trends?range=` (date buckets via `$dateTrunc`), each a single aggregation.
 
-## 24. File inventory (Phase 1)
+## 24. File inventory
 
 | File/path | Responsibility | Key exports/functions | Tests | Developer understands? |
 |---|---|---|---|---|
@@ -1583,9 +1586,19 @@ frontend/
 | backend tooling | tsconfig(.build).json, eslint.config.js, vitest.config.ts, .prettierrc.json, .gitignore, .env.example | — | — | No |
 | frontend/src/app/layout.tsx, page.tsx | Root layout (title "Doctor Tracker") and Phase 1 placeholder home page | `RootLayout`, `Home` | src/app/page.test.tsx | No |
 | frontend tooling | vitest.config.mts (jsdom + tsconfig paths), eslint.config.mjs (Next), .prettierrc.json, .gitignore (keeps .env.example), .env.example | — | — | No |
+| backend/src/errors/app-error.ts | Typed `AppError` (status, code, client-safe message, details) + factories | `AppError`, `validationError`, `unauthorized`, `forbidden`, `notFound`, `conflict`, `rateLimited` | tests/errors-and-validation.test.ts | No |
+| backend/src/middleware/request-context.ts | Request id (reuses a well-formed `X-Request-Id`), one-line access log without bodies/tokens | `requestContext({ log })` | tests/errors-and-validation.test.ts | No |
+| backend/src/middleware/validate.ts | Zod validation of body/query/params into `res.locals.validated`; all issues in one 400 | `validate(schemas)`, `Validated` | tests/errors-and-validation.test.ts | No |
+| backend/src/lib/object-id.ts | Strict 24-hex id schema for params/bodies | `objectIdSchema` | tests/errors-and-validation.test.ts | No |
+| backend/src/db/audit-plugin.ts | Audit columns + soft delete for every schema; `id` in JSON | `auditPlugin`, `notDeleted`, `auditOnCreate`, `auditOnUpdate`, `softDeleteUpdate`, `AuditFields` | tests/audit-plugin.test.ts | No |
+| backend/src/modules/admins/admin.model.ts | `admins` collection; `password_hash` select:false and hidden from JSON | `AdminModel`, `Admin` | tests/models.test.ts | No |
+| backend/src/modules/doctors/doctor.model.ts | `doctors` collection; indexes `active_recent`, `email_unique_active` | `DoctorModel`, `Doctor` | tests/models.test.ts | No |
+| backend/src/modules/patients/patient.model.ts | `patients` collection; `doctor_ids` many-to-many; indexes `active_recent`, `doctor_active_recent` | `PatientModel`, `Patient` | tests/models.test.ts | No |
+| backend/src/modules/patients/patient.constants.ts | Allowed `condition` and `gender` values | `PATIENT_CONDITIONS`, `GENDERS` | tests/models.test.ts | No |
+| backend/tests/helpers/memory-db.ts | One in-memory mongod per test file; empties collections after each test | `useMemoryDatabase()` | — | No |
 | frontend/AGENTS.md | Generated by Next.js 16 and re-added by `next dev`: tells AI tools to read the bundled Next docs first | — | — | No |
 
-## 25. Handoff — 2026-11-29
+## 25. Handoff — 2026-11-29 (morning, superseded by §26)
 
 ### Current phase
 Phase 1 — Repository and development foundation: done. Phase 2 started with P2.2–P2.4 (env config, MongoDB connection lifecycle, startup failure handling).
@@ -1610,3 +1623,31 @@ Phase 1 — Repository and development foundation: done. Phase 2 started with P2
 
 ### Next exact task
 - P3.1 (per §21): explain the login / refresh / logout lifecycle, final token claims, the `auth_sessions` model and the exact files and dependencies, and get approval before writing auth code. Phase 2 models (audit plugin P2.5–P2.8) can run first if the developer prefers.
+
+## 26. Handoff — 2026-11-29 (Phase 2 models)
+
+### Current phase
+Phase 2 — Backend foundation and database: P2.1–P2.13 done. **Remaining: P2.14 (Swagger/OpenAPI setup) and P2.15 (check the models against Atlas).**
+
+### Completed this session
+- [x] Developer accepted all proposed defaults (ADR-004, 007, 008, 009, §22.2).
+- [x] P2.5–P2.8: Admin / Doctor / Patient models on a shared audit plugin; only indexes with a known query (§24).
+- [x] P2.9–P2.11: typed errors, central error mapping (duplicate key → generic 409, Mongoose validation/cast → 400), zod `validate()` middleware.
+- [x] P2.12: request id + access log without sensitive data.
+- [x] P2.13: `/api/v1` prefix is the convention (routers mount there from Phase 3/4; `/health` stays outside).
+- [x] New decisions ADR-014, 015, 016 (§22.1).
+
+### Verification (observed 2026-11-29)
+- Backend: `npm test` 38/38 passed (5 files), `npm run lint` clean, `npm run typecheck` clean, `npm run build` OK, `npm run format:check` clean.
+- Index use: `explain()` shows a doctor's patient list uses `doctor_active_recent` with no in-memory SORT stage.
+- Not yet checked on Atlas: models aren't imported by `server.ts` until routes exist, so the Atlas database has no collections or indexes yet.
+
+### Repository state
+- backend `main`: 7 commits, clean; frontend `main`: 3 commits, clean. Both local only, no GitHub remote.
+
+### Open questions / blockers
+- Rotate the Atlas password before going live; restrict Atlas network access.
+- Create the two GitHub repositories and push.
+
+### Next exact task
+- P3.1 (§21 gate): explain the login / refresh / logout lifecycle, token claims, the `auth_sessions` model, and the exact files and dependencies (password hashing library, JWT library, cookie parser, rate limiter), then get approval before writing auth code. P2.14 Swagger can be done just before or alongside the first real endpoints.
