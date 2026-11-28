@@ -1493,6 +1493,9 @@ Decisions marked **Accepted (developer)** came from the developer. Decisions mar
 | ADR-022 | **Offset pagination** (`page`, `limit` ≤ 100) with `countDocuments` run in parallel; `_id` tie-breaker in every sort | Admin lists need "page X of Y" and jump-to-page; data volumes are small | Keyset (cursor) pagination: no total pages, no random access | Deep pages cost `skip`; switch to keyset if a list ever grows to very large sizes | Accepted |
 | ADR-023 | Date filters: `start_date` / `end_date` accept `YYYY-MM-DD` (UTC day, end inclusive) or an ISO date-time with offset (end exclusive); applied to `create_time` | The frontend sends the admin's local-midnight boundaries as date-times, so timezones are handled without a server-side tz setting | Server-side timezone parameter | One rule for every list endpoint (doctors, patients) | Accepted |
 | ADR-024 | Doctor responses include `patient_count`, computed for a whole page with **one** aggregation on `patients` (`$in` + `$unwind` + `$group`) | Lists and detail need the count (also shown in the delete dialog); one query per page avoids N+1 | Stored counter on the doctor (must be kept in sync on every assign/unassign/delete) | Always correct; cost is one indexed aggregation per request | Accepted |
+| ADR-025 | Doctor–patient links are managed as a sub-resource: `PUT /doctors/:doctorId/patients/:patientId` assigns (idempotent `$addToSet`), `DELETE` on the same path unassigns (`$pull`; the patient record stays). `PATCH /patients/:id` may also replace the whole `doctor_ids` set | Matches the spec wording ("delete patients from the doctor's patient list") without deleting the patient; REST-idempotent | A `POST /assignments` collection (only worth it with per-link history, which ADR-004 does not keep) | Every assignment path checks the doctor is active, which closes most of the ADR-008 race; a patient may have zero doctors and still appear on the Patients page | Accepted |
+| ADR-026 | `date_of_birth` is a calendar date: accepted and returned as `YYYY-MM-DD`, stored as UTC midnight | A birth date has no time or timezone; returning a date-time would shift a day in negative-offset browsers | ISO date-time | Frontend shows the string as is; age computed client-side | Accepted |
+| ADR-027 | Patient indexes: `active_recent`, `doctor_active_recent`, `active_condition_recent`, `active_name`, `search_terms_active`; **no gender index** | Each backs a list query verified with `explain()`; gender has three values, so an index would barely narrow scans and adds write cost | Index per filter | Gender filters run on top of the other indexes | Accepted |
 
 ### 22.2 Patient model (accepted 2026-11-29)
 
@@ -1601,7 +1604,7 @@ frontend/
 | backend/src/db/audit-plugin.ts | Audit columns + soft delete for every schema; `id` in JSON | `auditPlugin`, `notDeleted`, `auditOnCreate`, `auditOnUpdate`, `softDeleteUpdate`, `AuditFields` | tests/audit-plugin.test.ts | No |
 | backend/src/modules/admins/admin.model.ts | `admins` collection; `password_hash` select:false and hidden from JSON | `AdminModel`, `Admin` | tests/models.test.ts | No |
 | backend/src/modules/doctors/doctor.model.ts | `doctors` collection; `search_terms` rebuilt on validate; indexes `active_recent`, `active_specialization_recent`, `active_hospital_recent`, `active_name`, `search_terms_active`, `email_unique_active` | `DoctorModel`, `Doctor` | tests/models.test.ts | No |
-| backend/src/modules/patients/patient.model.ts | `patients` collection; `doctor_ids` many-to-many; indexes `active_recent`, `doctor_active_recent` | `PatientModel`, `Patient` | tests/models.test.ts | No |
+| backend/src/modules/patients/patient.model.ts | `patients` collection; `doctor_ids` many-to-many; `search_terms` (name, email, phone); indexes per ADR-027 | `PatientModel`, `Patient` | tests/models.test.ts | No |
 | backend/src/modules/patients/patient.constants.ts | Allowed `condition` and `gender` values | `PATIENT_CONDITIONS`, `GENDERS` | tests/models.test.ts | No |
 | backend/tests/helpers/memory-db.ts | One in-memory mongod per test file; empties collections after each test | `useMemoryDatabase()` | — | No |
 | backend/src/modules/auth/auth.routes.ts | Auth endpoints: login (rate limited), refresh, logout, logout-all, me; refresh cookie options | `createAuthRouter`, `REFRESH_COOKIE` | tests/auth.test.ts | No |
@@ -1625,6 +1628,11 @@ frontend/
 | backend/src/lib/date-range.ts | Shared start/end date schema and filter (ADR-023) | `dateRangeQuery`, `dateRangeFilter`, `dateRangeIsOrdered` | tests/doctors.test.ts | No |
 | backend/src/docs/openapi-helpers.ts | Builders for OpenAPI fragments (responses, params, audit fields) | `jsonResponse`, `errorResponse`, `paginationParams`, ... | tests/openapi.test.ts | No |
 | backend/tests/helpers/auth.ts | Seeds the test admin and returns an Authorization header | `loginAsAdmin` | — | No |
+| backend/src/modules/patients/patient.routes.ts | `/api/v1/patients` (list, get, patch, delete) and `/api/v1/doctors/:doctorId/patients` (list, create, assign, unassign) | `createPatientRouter`, `createDoctorPatientsRouter` | tests/patients.test.ts | No |
+| backend/src/modules/patients/patient.service.ts | Patient rules: filtered lists with doctor summaries (one query per page), create under doctor, update via save(), soft delete, assign/unassign with active-doctor checks | `patientService`, `PatientResponse` | tests/patients.test.ts | No |
+| backend/src/modules/patients/patient.schemas.ts | Zod schemas: create/update body (date-only DOB, nullable email, doctor_ids), list queries, params | `createPatientSchema`, `updatePatientSchema`, `listPatientsQuerySchema`, `listDoctorPatientsQuerySchema` | tests/patients.test.ts | No |
+| backend/src/modules/patients/patient.openapi.ts | Patient paths and schemas for the OpenAPI document | `patientPaths`, `patientSchemas` | tests/openapi.test.ts | No |
+| backend/src/lib/contact-schemas.ts | Shared phone and email validators | `phoneSchema`, `emailSchema` | doctors + patients tests | No |
 | frontend/AGENTS.md | Generated by Next.js 16 and re-added by `next dev`: tells AI tools to read the bundled Next docs first | — | — | No |
 
 ## 25. Handoff — 2026-11-29 (morning, superseded by §26)
@@ -1711,7 +1719,7 @@ On 2026-11-29 the developer explicitly waived the §21 "explain before implement
 ### Next exact task
 - P4.1–P4.13: doctors module (create / list with search, filters, pagination and sort allowlist / detail / update / soft delete with the ADR-008 active-patient check), with explain()-based indexes, tests and OpenAPI paths.
 
-## 28. Handoff — 2026-11-29 (Phase 4 doctors API)
+## 28. Handoff — 2026-11-29 (Phase 4 doctors API, superseded by §29)
 
 ### Current phase
 Phase 4 — Doctor management API: **P4.1–P4.13 done.** Next: Phase 5 — Patient management API.
@@ -1735,3 +1743,22 @@ Phase 4 — Doctor management API: **P4.1–P4.13 done.** Next: Phase 5 — Pati
 
 ### Next exact task
 - P5.1–P5.14: patients module — `POST /doctors/:doctorId/patients` (create under a doctor), `GET /doctors/:doctorId/patients`, assign/unassign an existing patient to a doctor, `GET /patients` (search, condition, doctor, date filters), `GET/PATCH/DELETE /patients/:patientId`, explain-based indexes, tests, OpenAPI.
+
+## 29. Handoff — 2026-11-29 (Phase 5 patients API)
+
+### Current phase
+Phase 5 — Patient management API: **P5.1–P5.14 done.** Next: Phase 6 — Dashboard and analytics API.
+
+### Completed this session
+- [x] `GET /api/v1/patients`: page/limit, word-prefix search (name, email, phone digits), `condition`, `gender`, `doctor_id`, created-date range, sort allowlist (`create_time`, `name`); each patient carries its active `doctors` [{id, name, specialization}] from one query per page.
+- [x] `GET / PATCH / DELETE /api/v1/patients/:patientId`. PATCH can replace `doctor_ids` (all must be active doctors) and clear `email` with `null`. DELETE is a soft delete.
+- [x] `GET / POST /api/v1/doctors/:doctorId/patients` (list with the same filters; create a patient under the doctor); `PUT / DELETE /api/v1/doctors/:doctorId/patients/:patientId` (assign / unassign).
+- [x] OpenAPI: 20 operations, drift test covers all four routers. Decisions ADR-025 … ADR-027.
+
+### Verification (observed 2026-11-29)
+- `npm test` 112/112 passed (9 files); typecheck, lint, format check, build clean.
+- Winning query plans: default list → `active_recent`, condition → `active_condition_recent`, name sort → `active_name`, doctor's list → `doctor_active_recent`; no in-memory SORT.
+- Live on Atlas: create doctors, create patient under doctor 1, assign to doctor 2, search+condition list, doctor's list, `patient_count` 1, deleting doctor 1 → 409, patch, unassign, delete patient, delete both doctors. All patient indexes present on Atlas. Smoke rows remain as soft-deleted records.
+
+### Next exact task
+- P6.1–P6.10: dashboard API — `GET /api/v1/dashboard/summary` (total doctors, total patients, patients by condition, patients per doctor top N) and `GET /api/v1/dashboard/trends` (new patients / doctors per day/week/month over a range, timezone-aware buckets with `$dateTrunc`), aggregation tests with fixtures, explain review, OpenAPI.
