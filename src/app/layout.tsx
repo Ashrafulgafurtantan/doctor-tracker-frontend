@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { DM_Sans, IBM_Plex_Mono, Manrope } from "next/font/google";
+import { AuthProvider } from "@/lib/auth/auth-provider";
 import "./globals.css";
 
 // Contract §2.2. Manrope and DM Sans are variable fonts (covers the 650 heading weight);
@@ -24,7 +25,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       className={`${manrope.variable} ${dmSans.variable} ${plexMono.variable} antialiased`}
     >
-      <body className="min-h-dvh">{children}</body>
+      <body className="min-h-dvh">
+        <AuthProvider>{children}</AuthProvider>
+      </body>
     </html>
   );
 }

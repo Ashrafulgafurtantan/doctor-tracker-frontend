@@ -7,5 +7,7 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     include: ["src/**/*.test.{ts,tsx}"],
+    // Fixed test value; tests stub fetch, so nothing is ever sent here.
+    env: { NEXT_PUBLIC_API_BASE_URL: "http://api.test/api/v1" },
   },
 });

@@ -1,6 +1,11 @@
 import { AppShell } from "@/components/layout/app-shell";
+import { RequireAuth } from "@/features/auth/require-auth";
 
-// Route group for the authenticated screens. The session gate is added in the auth task.
+// Authenticated screens: the shell renders only once the session is confirmed.
 export default function PortalLayout({ children }: LayoutProps<"/">) {
-  return <AppShell>{children}</AppShell>;
+  return (
+    <RequireAuth>
+      <AppShell>{children}</AppShell>
+    </RequireAuth>
+  );
 }

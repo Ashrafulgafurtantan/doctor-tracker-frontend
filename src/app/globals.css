@@ -111,6 +111,10 @@
   --layout-page-x: 32px;
   --layout-page-top: 32px;
   --layout-page-bottom: 48px;
+  --layout-login-max: 440px;
+  --layout-form-max: 720px;
+  /* Dialog: 560px max, never wider than the screen minus the 16px mobile gutters. */
+  --layout-dialog-max: min(560px, calc(100vw - 32px));
   --motion-fast: 150ms ease;
   --motion-overlay: 180ms ease-out;
 }
