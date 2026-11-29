@@ -1498,6 +1498,10 @@ Decisions marked **Accepted (developer)** came from the developer. Decisions mar
 | ADR-027 | Patient indexes: `active_recent`, `doctor_active_recent`, `active_condition_recent`, `active_name`, `search_terms_active`; **no gender index** | Each backs a list query verified with `explain()`; gender has three values, so an index would barely narrow scans and adds write cost | Index per filter | Gender filters run on top of the other indexes | Accepted |
 | ADR-028 | **Dashboard metric definitions.** total_doctors / total_patients = active rows. unassigned_patients = active patients with no doctor. patients_per_doctor = active patients linked to each active doctor, ranked (top N, default 10). average_patients_per_doctor = links to active doctors ÷ active doctors (a patient with two doctors counts for both). Condition and gender lists always include every value (zero-filled). | P6.1 requires exact definitions; zero-filling keeps chart shapes stable | Counting deleted rows; averaging over doctors with patients only | Summary is 2 round trips: a doctor count and one `$facet` pass over active patients | Accepted |
 | ADR-029 | **Trends are bucketed in the admin's time zone** (`timezone` IANA param, default UTC) by day / week (Monday) / month with `$dateTrunc`; buckets are zero-filled server-side; at most 400 buckets; default last 30 days. Range boundaries are converted from local midnight to UTC in `src/lib/calendar.ts` (DST-safe), so the `$match` is an index range on `{ is_deleted, create_time }` | A record created 01:00 in Dhaka belongs to that Dhaka day, not the previous UTC day; converting the bounds first keeps the query on the `active_recent` index | Match on a `$dateToString` expression (no index use); UTC-only buckets | Trends count records created in the period that are still active (deleted ones are excluded) | Accepted |
+| ADR-030 | Frontend design source of truth is `frontend/DOCTOR_TRACKER_FRONTEND_CONTRACT.md` (fixed tokens, fonts, dimensions; amendments A1–A5 in its §2.8). Tokens live only in `src/app/globals.css` `@theme`, with every Tailwind default namespace reset to `initial`, so off-contract utilities do not compile; `src/styles/tokens.test.ts` fails on raw colours, arbitrary px classes or off-scale spacing in components | Developer-supplied binding contract; enforcement by tooling instead of review | Tailwind defaults + discipline | Any token change goes through the contract's §10 change control first | Accepted (developer) |
+| ADR-031 | Approved frontend dependencies: `lucide-react` (icons, stroke 1.75), `@tanstack/react-query` (server state, added in the auth/data task), `zod` (form validation, added with the first form). Charts are hand-built SVG (no chart library); form state in plain React (no react-hook-form) | Developer approved the Phase A recommendations | Recharts; custom fetch hooks; react-hook-form | Only lucide-react is installed so far | Accepted (developer) |
+| ADR-032 | Route protection is client-side: the access token is in memory and the refresh cookie belongs to the API origin (path `/api/v1/auth`), so the Next server cannot see a session. On load the app calls `/auth/refresh` once; refreshes are single-flight per tab and serialised across tabs with the Web Locks API (reuse detection would otherwise log the admin out under StrictMode or with two tabs) | Follows from ADR-019 and the in-memory token rule | `proxy.ts` gate (no session visible to it) | Implemented in the auth task | Accepted (developer) |
+| ADR-033 | Mobile navigation drawer is a native modal `<dialog>`: focus containment, Escape, inert page and focus return come from the browser | Less code and correct accessibility | Custom focus trap | jsdom lacks `showModal`; tests stub it | Accepted |
 
 ### 22.2 Patient model (accepted 2026-11-29)
 
@@ -1792,3 +1796,43 @@ Phase 6 — Dashboard and analytics API: **P6.1–P6.10 done.** The backend API 
 
 ### Next exact task
 - P7.1–P7.11: frontend design direction, tokens (color, type, spacing), app shell with desktop sidebar and mobile navigation, reusable UI primitives (button, input, select, badge, card, dialog, table, pagination, empty/error/loading states). Then P8 login with in-memory access token + single-flight refresh.
+
+## 31. Handoff — 2026-11-29 (Frontend Phase A reconnaissance + Phase B tokens and shell)
+
+### Current phase
+Frontend Phase B (contract §8) done: design tokens, fonts, application shell, responsive sidebar/header/drawer, Button and IconButton. Next: Phase C task 1 — login and authentication UI.
+
+### Decisions this session
+- Developer approved the Phase A plan and all recommendations: lucide-react, TanStack Query, zod (no react-hook-form), hand-built SVG charts; dashboard third metric = unassigned patients; condition badges stable=success, under_observation=warning, critical=danger, recovered=info (text always shown); patient list columns name, condition, assigned doctors, phone, date added; no Add button on the Patients page; assign-existing-patient dialog on doctor details; browser time zone sent to trends; "Log out of all devices" in the account menu.
+- Contract amendments A1–A5 recorded in the contract (§2.8). ADR-030 … ADR-033.
+
+### Files (frontend)
+| File | Responsibility |
+|---|---|
+| src/app/globals.css | Contract tokens in `@theme` (defaults reset), `--layout-*` per breakpoint, focus style, reduced motion, scroll lock under an open dialog |
+| src/app/layout.tsx | Manrope / DM Sans / IBM Plex Mono via next/font, title template |
+| src/app/page.tsx | `/` redirects to `/dashboard` |
+| src/app/(portal)/layout.tsx | Wraps authenticated routes in AppShell (session gate comes in the auth task) |
+| src/app/(portal)/{dashboard,doctors,patients}/page.tsx | Placeholders: page title + intro only |
+| src/components/layout/navigation.ts | NAV_ITEMS, isActivePath, activeNavItem |
+| src/components/layout/sidebar-content.tsx | Wordmark + nav (active bg, amber 3px bar, aria-current) for sidebar and drawer |
+| src/components/layout/app-shell.tsx | Fixed sidebar ≥768px, header, main column, skip link |
+| src/components/layout/app-header.tsx | Sticky header aligned to the main column; mobile menu; section label |
+| src/components/layout/mobile-nav.tsx | `<dialog>` drawer below 768px; closes on link, backdrop, Escape, close button, resize to desktop |
+| src/components/layout/page-header.tsx | Page title / intro / actions |
+| src/components/ui/button.tsx, icon-button.tsx | Contract button sizes and variants; loading state; icon button requires a label |
+| src/components/layout/layout.test.tsx, src/components/ui/button.test.tsx, src/styles/tokens.test.ts | 13 tests |
+
+### Verification (observed 2026-11-29)
+- lint, typecheck, `npm test` 13/13, `next build` (all routes static), Prettier check: clean.
+- Browser (computed values, not only screenshots): at 1440×900 sidebar 248px #173B35, header 72px with #DCE5DF border, page padding 32/32/48, h1 Manrope 30/38/700, intro DM Sans 14/20 #5F706B, nav item 44px / radius 8 / 14px 500 #D5E2DC, active #2B5A50 + white + 3px #D6A34A bar, icons 18px stroke 1.75. 1280: 248px; 768: 224px sidebar, 24px padding; 390 and 320: drawer, header 64px, padding 16px, no horizontal scroll. Drawer: modal, focus moves in, Escape closes, focus returns, page scroll locked, link closes it and navigates. No console errors.
+- Impeccable critique (dual-agent): 21/28 (Good). Detector: 0 findings. Fixed: header/content misalignment above 1688px, sidebar overflow, outline colour animating with transitions, mobile menu icon alignment, unequal disabled opacity.
+
+### Open questions for the developer
+- **Focus ring contrast:** the contract focus token (2px #176B5B) is 1.92:1 on the sidebar and 1.23:1 on the active item (WCAG needs 3:1). Proposed amendment A6: on the sidebar and drawer only, the outline colour is `--color-sidebar-text` #D5E2DC (9.19:1), same 2px solid shape.
+- **Header content:** the header label repeats the page h1. Proposal: breadcrumb on detail/edit pages (Doctors › Dr. name), nothing on top-level pages; account menu on the right (auth task).
+- **Muted text:** `--color-text-muted` #82908B is 3.09:1 on canvas and 3.33:1 on white, below AA 4.5:1 for normal text. Proposal: use it only for non-essential text ≥ 18px or as decoration, and use `--color-text-secondary` for hints and timestamps.
+- `text-surface` is used for white text (no white text token exists); semantically odd but the same value.
+
+### Next exact task
+Phase C-1: login screen + auth client (in-memory token, single-flight refresh + Web Locks, startup refresh, 401 retry, logout / logout-all), install TanStack Query and zod at that point.
