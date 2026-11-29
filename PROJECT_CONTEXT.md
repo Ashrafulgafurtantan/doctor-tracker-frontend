@@ -1502,6 +1502,8 @@ Decisions marked **Accepted (developer)** came from the developer. Decisions mar
 | ADR-031 | Approved frontend dependencies: `lucide-react` (icons, stroke 1.75), `@tanstack/react-query` (server state, added in the auth/data task), `zod` (form validation, added with the first form). Charts are hand-built SVG (no chart library); form state in plain React (no react-hook-form) | Developer approved the Phase A recommendations | Recharts; custom fetch hooks; react-hook-form | Only lucide-react is installed so far | Accepted (developer) |
 | ADR-032 | Route protection is client-side: the access token is in memory and the refresh cookie belongs to the API origin (path `/api/v1/auth`), so the Next server cannot see a session. On load the app calls `/auth/refresh` once; refreshes are single-flight per tab and serialised across tabs with the Web Locks API (reuse detection would otherwise log the admin out under StrictMode or with two tabs) | Follows from ADR-019 and the in-memory token rule | `proxy.ts` gate (no session visible to it) | Implemented in the auth task | Accepted (developer) |
 | ADR-033 | Mobile navigation drawer is a native modal `<dialog>`: focus containment, Escape, inert page and focus return come from the browser | Less code and correct accessibility | Custom focus trap | jsdom lacks `showModal`; tests stub it | Accepted |
+| ADR-034 | Next dev "instant navigation" validation runs only for segments that export `instant` (`experimental.instantInsights.validationLevel: "manual-warning"`) | Portal pages render only after the browser confirms the session (ADR-032); the server-side validator never has a session, so it flagged every portal page as an unrenderable segment | `export const instant = false` on every portal page (same effect, repeated per page) | Dev-only setting; build and runtime unchanged | Accepted |
+| ADR-035 | Login UX: validation mirrors the backend schema with zod; wrong email and wrong password show one message ("Email or password is incorrect."); 429 shows the server's text; both fields keep their values after an error; the form locks while submitting; `?next=` is followed only for same-site paths; an expired session shows an info notice | Matches the backend's anti-enumeration design and the contract's form rules | Separate "unknown email" message (would leak which emails exist) | — | Accepted |
 
 ### 22.2 Patient model (accepted 2026-11-29)
 
@@ -1835,3 +1837,28 @@ Frontend Phase B (contract §8) done: design tokens, fonts, application shell, r
 
 ### Next exact task
 Phase C-1: login screen + auth client (in-memory token, single-flight refresh + Web Locks, startup refresh, 401 retry, logout / logout-all), install TanStack Query and zod at that point.
+
+## 32. Handoff — 2026-11-29 (Frontend Phase C-1: login and authentication)
+
+### Completed
+- Login page (`/login`), session restore on load, route gate for the portal, account menu (Log out, Log out of all devices with confirmation), cross-tab sign-out, API client with refresh-and-retry. Decisions ADR-034, ADR-035.
+- New files: `src/lib/api/{config,errors,client}.ts`, `src/lib/auth/{session,auth-provider,redirects}.ts(x)`, `src/features/auth/{login-form,require-auth,account-menu}.tsx`, `src/components/ui/{text-field,alert,confirm-dialog}.tsx`, `src/app/(auth)/login/page.tsx`. Changed: root and portal layouts, header, Button (`ref`), globals.css (login/form/dialog width variables), vitest config (test API URL), next.config (ADR-034). Dependency added: `zod`. `.env.local` (gitignored) created from `.env.example`.
+
+### Verification (observed 2026-11-29)
+- `npm test` 45/45 (session, API client, redirects, login form, layout, buttons, token conformance); lint, typecheck, build, Prettier clean.
+- Live, real backend + Atlas, in the browser pane:
+  - signed out → `/doctors` redirects to `/login?next=%2Fdoctors`;
+  - wrong password → "Email or password is incorrect.", both fields kept;
+  - developer signed in → landed on `/doctors`; nothing in localStorage/sessionStorage, no cookie readable by JS;
+  - two reloads → still signed in; backend log shows exactly one refresh per reload (StrictMode double effect shares one request);
+  - two tabs loaded simultaneously → both signed in, both refreshes 200, no reuse rejection (Web Lock serialises them);
+  - account menu: Enter opens with focus on first item, arrows wrap, Escape closes and returns focus;
+  - Log out of all devices → confirm dialog (modal, 560px, focus on Cancel) → all three tabs on `/login`, backend `POST /logout-all 200`;
+  - signed out → `/patients` redirects to `/login?next=%2Fpatients`.
+- Not exercised live: plain "Log out" (unit-tested; same code path as logout-all's sign-out), access-token expiry mid-session (unit-tested with 401 → refresh → retry).
+
+### Found, not fixed (backend)
+- The backend request log prints paths relative to the mounted router (`POST /login`, not `POST /api/v1/auth/login`) because `requestContext` logs `req.path` after routing. Fix: log `req.originalUrl` without the query string.
+
+### Next exact task
+Phase C-2: Doctors list (install TanStack Query; table, search, specialization/hospital/date filters, sort, server pagination, loading/empty/error states).
