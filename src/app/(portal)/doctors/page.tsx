@@ -1,14 +1,15 @@
 import type { Metadata } from "next";
-import { PageHeader } from "@/components/layout/page-header";
+import { Suspense } from "react";
+import { DoctorsList } from "@/features/doctors/doctors-list";
 
 export const metadata: Metadata = { title: "Doctors" };
 
-// Shell placeholder: the doctors table is built in the doctors task.
+// DoctorsList keeps its filters in the URL (useSearchParams), which needs a Suspense boundary
+// under Cache Components.
 export default function DoctorsPage() {
   return (
-    <PageHeader
-      title="Doctors"
-      description="Find doctors, review their patients and keep their details current."
-    />
+    <Suspense>
+      <DoctorsList />
+    </Suspense>
   );
 }

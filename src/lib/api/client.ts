@@ -11,8 +11,15 @@ export interface RequestOptions {
   signal?: AbortSignal;
 }
 
-function buildUrl(path: string, query?: Record<string, QueryValue>): string {
-  const url = new URL(`${API_BASE_URL}${path}`);
+// The base may be absolute (local dev: http://localhost:4000/api/v1) or relative (production
+// behind one domain: /api/v1), so relative bases resolve against the page's origin.
+export function buildUrl(
+  path: string,
+  query?: Record<string, QueryValue>,
+  base: string = API_BASE_URL,
+): string {
+  const origin = typeof window !== "undefined" ? window.location.origin : "http://localhost";
+  const url = new URL(`${base}${path}`, origin);
   for (const [key, value] of Object.entries(query ?? {})) {
     if (value !== undefined && value !== null && value !== "")
       url.searchParams.set(key, String(value));

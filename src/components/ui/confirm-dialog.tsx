@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 import { Alert } from "./alert";
 import { Button } from "./button";
 
@@ -32,6 +32,9 @@ export function ConfirmDialog({
   onCancel,
 }: ConfirmDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  // Unique per dialog, so several dialogs on one page never share element ids.
+  const titleId = useId();
+  const descriptionId = useId();
   const cancelRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -48,8 +51,8 @@ export function ConfirmDialog({
   return (
     <dialog
       ref={dialogRef}
-      aria-labelledby="confirm-dialog-title"
-      aria-describedby="confirm-dialog-description"
+      aria-labelledby={titleId}
+      aria-describedby={descriptionId}
       // Escape fires "cancel"; route it through onCancel so parent state stays in sync, and
       // ignore it while the action is running.
       onCancel={(event) => {
@@ -58,10 +61,10 @@ export function ConfirmDialog({
       }}
       className="m-auto w-full max-w-(--layout-dialog-max) rounded-lg border border-border bg-surface p-6 text-text opacity-0 shadow-dialog transition-[opacity,translate,display,overlay] transition-discrete duration-180 ease-out backdrop:bg-overlay open:translate-y-0 open:opacity-100 starting:open:translate-y-1 starting:open:opacity-0"
     >
-      <h2 id="confirm-dialog-title" className="text-xl">
+      <h2 id={titleId} className="text-xl">
         {title}
       </h2>
-      <div id="confirm-dialog-description" className="mt-2 text-sm text-text-secondary">
+      <div id={descriptionId} className="mt-2 text-sm text-text-secondary">
         {description}
       </div>
       {error && (
