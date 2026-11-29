@@ -1,26 +1,161 @@
 @import "tailwindcss";
 
+/*
+ * Design tokens: DOCTOR_TRACKER_FRONTEND_CONTRACT.md §2 (+ amendments §2.8).
+ * Each `--*-*: initial` line removes Tailwind's default scale for that namespace, so only the
+ * contract values exist as utilities (e.g. bg-blue-500 or rounded-2xl simply do not compile).
+ * Hex values may appear in this file only.
+ */
+@theme {
+  --color-*: initial;
+  --color-canvas: #f5f7f4;
+  --color-surface: #ffffff;
+  --color-surface-subtle: #eef2ee;
+  --color-sidebar: #173b35;
+  --color-sidebar-hover: #214a43;
+  --color-sidebar-active: #2b5a50;
+  --color-sidebar-text: #d5e2dc; /* A4 */
+  --color-text: #172b27;
+  --color-text-secondary: #5f706b;
+  --color-text-muted: #82908b;
+  --color-border: #dce5df;
+  --color-border-strong: #c7d4cc;
+  --color-primary: #176b5b;
+  --color-primary-hover: #125648;
+  --color-primary-soft: #e7f1ed;
+  --color-accent: #d6a34a;
+  --color-accent-soft: #f8f0df;
+  --color-success: #287a58;
+  --color-success-soft: #e8f3ec;
+  --color-warning: #a96e1b;
+  --color-warning-soft: #fbf2e2;
+  --color-danger: #b54747;
+  --color-danger-soft: #f9eaea;
+  --color-info: #386a82;
+  --color-info-soft: #eaf1f5;
+  --color-overlay: rgba(17, 35, 30, 0.42);
+
+  /* Font families: the next/font variables are set on <html> in layout.tsx. */
+  --font-*: initial;
+  --font-heading: var(--font-manrope), "Manrope", ui-sans-serif, system-ui, sans-serif;
+  --font-body: var(--font-dm-sans), "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-plex-mono), "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* Type scale: size / line height / default weight in one utility (text-sm etc.). */
+  --text-*: initial;
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-xs--font-weight: 500;
+  --text-sm: 14px;
+  --text-sm--line-height: 20px;
+  --text-sm--font-weight: 400;
+  --text-md: 16px;
+  --text-md--line-height: 24px;
+  --text-md--font-weight: 400;
+  --text-lg: 18px;
+  --text-lg--line-height: 28px;
+  --text-lg--font-weight: 500;
+  --text-xl: 20px;
+  --text-xl--line-height: 28px;
+  --text-xl--font-weight: 600;
+  --text-2xl: 24px;
+  --text-2xl--line-height: 32px;
+  --text-2xl--font-weight: 650;
+  --text-3xl: 30px;
+  --text-3xl--line-height: 38px;
+  --text-3xl--font-weight: 700;
+  --text-4xl: 36px;
+  --text-4xl--line-height: 44px;
+  --text-4xl--font-weight: 700;
+
+  /* Weights between 400 and 700 only. */
+  --font-weight-*: initial;
+  --font-weight-normal: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+
+  --tracking-*: initial;
+  --tracking-overline: 0.08em;
+
+  /* Spacing keeps Tailwind's 4px multiplier: p-1 = 4px … p-20 = 80px. Only the contract steps
+     (1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20) may be used for padding, margin and gap;
+     src/styles/tokens.test.ts enforces this. */
+  --spacing: 4px;
+
+  --radius-*: initial;
+  --radius-sm: 6px;
+  --radius-control: 8px; /* A1: compact button, icon button, nav item */
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 18px;
+  --radius-pill: 999px;
+
+  --shadow-*: initial;
+  --shadow-card: 0 1px 2px rgba(23, 43, 39, 0.04), 0 4px 12px rgba(23, 43, 39, 0.04);
+  --shadow-dropdown: 0 8px 24px rgba(23, 43, 39, 0.12);
+  --shadow-dialog: 0 20px 60px rgba(17, 35, 30, 0.18);
+
+  /* Contract breakpoints: < 480 small mobile, < 768 mobile, 768–1279 tablet, >= 1280 desktop. */
+  --breakpoint-*: initial;
+  --breakpoint-sm: 480px;
+  --breakpoint-md: 768px;
+  --breakpoint-lg: 1280px;
+}
+
+/* Layout dimensions (§2.4). Plain variables because they change per breakpoint. */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --layout-sidebar-width: 248px;
+  --layout-header-height: 72px;
+  --layout-content-max: 1440px;
+  --layout-page-x: 32px;
+  --layout-page-top: 32px;
+  --layout-page-bottom: 48px;
+  --motion-fast: 150ms ease;
+  --motion-overlay: 180ms ease-out;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
+@media (max-width: 1279px) {
   :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+    --layout-sidebar-width: 224px;
+    --layout-page-x: 24px;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@media (max-width: 767px) {
+  :root {
+    --layout-header-height: 64px; /* A2 */
+    --layout-page-x: 16px;
+  }
+}
+
+@layer base {
+  html {
+    background: var(--color-canvas);
+    color: var(--color-text);
+    font-family: var(--font-body);
+    font-size: var(--text-md);
+    line-height: var(--text-md--line-height);
+  }
+
+  /* The page behind an open modal (mobile drawer, dialogs) does not scroll. */
+  html:has(dialog[open]) {
+    overflow: hidden;
+  }
+
+  /* Contract focus token: 2px solid primary. */
+  :focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

@@ -3,3 +3,5 @@ node_modules
 package-lock.json
 next-env.d.ts
 PROJECT_CONTEXT.md
+FRONTEND_DESIGN_BRIEF.md
+DOCTOR_TRACKER_FRONTEND_CONTRACT.md
