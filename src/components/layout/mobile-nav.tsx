@@ -32,6 +32,7 @@ export function MobileNav() {
 
       <dialog
         ref={dialogRef}
+        data-surface="dark"
         aria-label="Navigation"
         // A click on the dialog element itself (not its content) is a click on the backdrop.
         onClick={(event) => event.target === dialogRef.current && close()}

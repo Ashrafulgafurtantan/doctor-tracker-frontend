@@ -1829,8 +1829,7 @@ Frontend Phase B (contract §8) done: design tokens, fonts, application shell, r
 - Impeccable critique (dual-agent): 21/28 (Good). Detector: 0 findings. Fixed: header/content misalignment above 1688px, sidebar overflow, outline colour animating with transitions, mobile menu icon alignment, unequal disabled opacity.
 
 ### Open questions for the developer
-- **Focus ring contrast:** the contract focus token (2px #176B5B) is 1.92:1 on the sidebar and 1.23:1 on the active item (WCAG needs 3:1). Proposed amendment A6: on the sidebar and drawer only, the outline colour is `--color-sidebar-text` #D5E2DC (9.19:1), same 2px solid shape.
-- **Header content:** the header label repeats the page h1. Proposal: breadcrumb on detail/edit pages (Doctors › Dr. name), nothing on top-level pages; account menu on the right (auth task).
+- RESOLVED 2026-11-29 — contract amendments A6 (sidebar/drawer focus ring uses `--color-sidebar-text`, verified 9.19:1 with keyboard focus in the browser) and A7 (header breadcrumb only on detail/edit pages; nothing on top-level pages; account menu on the right) approved and implemented. The breadcrumb itself is built with the doctor-details task.
 - **Muted text:** `--color-text-muted` #82908B is 3.09:1 on canvas and 3.33:1 on white, below AA 4.5:1 for normal text. Proposal: use it only for non-essential text ≥ 18px or as decoration, and use `--color-text-secondary` for hints and timestamps.
 - `text-surface` is used for white text (no white text token exists); semantically odd but the same value.
 

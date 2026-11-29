@@ -15,7 +15,10 @@ export function AppShell({ children }: { children: ReactNode }) {
         Skip to content
       </a>
 
-      <aside className="fixed inset-y-0 left-0 hidden w-(--layout-sidebar-width) overflow-y-auto bg-sidebar md:block">
+      <aside
+        data-surface="dark"
+        className="fixed inset-y-0 left-0 hidden w-(--layout-sidebar-width) overflow-y-auto bg-sidebar md:block"
+      >
         <SidebarContent />
       </aside>
 

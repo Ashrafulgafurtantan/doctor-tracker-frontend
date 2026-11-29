@@ -148,6 +148,12 @@
     outline: 2px solid var(--color-primary);
     outline-offset: 2px;
   }
+
+  /* A6: on the dark sidebar and drawer the primary colour is nearly invisible (1.92:1),
+     so the ring uses the sidebar text colour (9.19:1). Same 2px solid shape. */
+  [data-surface="dark"] :focus-visible {
+    outline-color: var(--color-sidebar-text);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

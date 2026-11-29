@@ -293,6 +293,8 @@ Approved by the developer after Phase A reconnaissance. They resolve gaps inside
 | A3 | Table cell vertical padding `14px` is not on the spacing scale | Keep `14px` as a documented table-only exception |
 | A4 | Sidebar default text `#D5E2DC` has no token | Add `--color-sidebar-text: #D5E2DC` |
 | A5 | Toasts are mentioned in the brief but have no specification here | No toast component: success and error feedback is shown inline, next to the action |
+| A6 | The focus token (`2px solid #176B5B`) measures 1.92:1 on the sidebar and 1.23:1 on the active navigation item; WCAG non-text contrast needs 3:1 | On the sidebar and the mobile drawer only, the focus outline colour is `--color-sidebar-text` `#D5E2DC` (9.19:1). Shape stays `2px solid`. Everywhere else the focus token is unchanged |
+| A7 | The header's left side repeated the page title shown directly below it | Header left shows a breadcrumb only on detail and edit pages (e.g. Doctors › Dr. name); top-level pages show nothing there, the page `h1` carries the title. Header right holds the account menu |
 
 ## 3. Application shell
 

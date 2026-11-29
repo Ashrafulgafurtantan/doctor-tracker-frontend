@@ -17,7 +17,3 @@ export const NAV_ITEMS: readonly NavItem[] = [
 export function isActivePath(pathname: string, href: string): boolean {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
-
-export function activeNavItem(pathname: string): NavItem | undefined {
-  return NAV_ITEMS.find((item) => isActivePath(pathname, item.href));
-}

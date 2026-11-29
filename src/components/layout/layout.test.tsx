@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { MobileNav } from "./mobile-nav";
-import { activeNavItem, isActivePath, NAV_ITEMS } from "./navigation";
+import { isActivePath, NAV_ITEMS } from "./navigation";
 import { SidebarContent } from "./sidebar-content";
 
 let pathname = "/dashboard";
@@ -33,8 +33,6 @@ describe("navigation", () => {
     expect(isActivePath("/doctors", "/doctors")).toBe(true);
     expect(isActivePath("/doctors/65a1b2", "/doctors")).toBe(true);
     expect(isActivePath("/doctors-archive", "/doctors")).toBe(false);
-    expect(activeNavItem("/patients/1")?.label).toBe("Patients");
-    expect(activeNavItem("/login")).toBeUndefined();
   });
 });
 
