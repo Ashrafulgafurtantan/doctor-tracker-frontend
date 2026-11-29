@@ -6,7 +6,9 @@ import type { ReactNode, TdHTMLAttributes, ThHTMLAttributes } from "react";
 
 export function DataTable({ caption, children }: { caption: string; children: ReactNode }) {
   return (
-    <div className="overflow-x-auto rounded-lg border border-border bg-surface">
+    // `relative` makes this scroll box the containing block for absolutely positioned content
+    // (e.g. sr-only header labels), so it is clipped here instead of widening the whole page.
+    <div className="relative overflow-x-auto rounded-lg border border-border bg-surface">
       <table className="w-full border-collapse text-left text-sm">
         <caption className="sr-only">{caption}</caption>
         {children}

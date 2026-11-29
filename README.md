@@ -122,3 +122,25 @@ docker build --build-arg NEXT_PUBLIC_API_BASE_URL=/api/v1 -t doctor-tracker-fron
 ```
 
 (From Git Bash on Windows prefix with `MSYS_NO_PATHCONV=1`, or `/api/v1` is rewritten to a Windows path.)
+
+## Screenshots
+
+### Desktop (1440 × 900)
+
+| Login                                        | Dashboard                                            |
+| -------------------------------------------- | ---------------------------------------------------- |
+| ![Login](docs/screenshots/desktop-login.png) | ![Dashboard](docs/screenshots/desktop-dashboard.png) |
+
+| Doctors                                               | Doctor details                                                 |
+| ----------------------------------------------------- | -------------------------------------------------------------- |
+| ![Doctors list](docs/screenshots/desktop-doctors.png) | ![Doctor details](docs/screenshots/desktop-doctor-details.png) |
+
+| Patients                                                | Edit patient                                               |
+| ------------------------------------------------------- | ---------------------------------------------------------- |
+| ![Patients list](docs/screenshots/desktop-patients.png) | ![Edit patient](docs/screenshots/desktop-edit-patient.png) |
+
+### Mobile (390 × 844)
+
+| Dashboard                                                  | Navigation                                                   | Doctors                                                | Patients                                                 |
+| ---------------------------------------------------------- | ------------------------------------------------------------ | ------------------------------------------------------ | -------------------------------------------------------- |
+| ![Mobile dashboard](docs/screenshots/mobile-dashboard.png) | ![Mobile navigation](docs/screenshots/mobile-navigation.png) | ![Mobile doctors](docs/screenshots/mobile-doctors.png) | ![Mobile patients](docs/screenshots/mobile-patients.png) |
